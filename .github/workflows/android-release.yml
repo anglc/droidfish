@@ -11,6 +11,11 @@ on:
 permissions:
   contents: write
 
+env:
+  NDK_VERSION: '21.4.7075529'
+  ANDROID_COMPILE_SDK: '28'
+  ANDROID_BUILD_TOOLS: '30.0.3'
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -27,25 +32,28 @@ jobs:
           java-version: '17'
           cache: gradle
 
+      # 不装已废弃的 packages;tools，避免 sdkmanager 报 Failed to find package 'tools'
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
-      - name: Install SDK packages & NDK
+      - name: Install platform / build-tools / NDK
         run: |
           set -eux
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager --install \
-            "platforms;android-28" \
-            "build-tools;30.0.3" \
-            "ndk;21.4.7075529" \
-            "cmake;3.18.1"
+            "platforms;android-${ANDROID_COMPILE_SDK}" \
+            "build-tools;${ANDROID_BUILD_TOOLS}" \
+            "ndk;${NDK_VERSION}"
 
       - name: Write local.properties
         run: |
           {
             echo "sdk.dir=${ANDROID_SDK_ROOT}"
-            echo "ndk.dir=${ANDROID_SDK_ROOT}/ndk/21.4.7075529"
+            echo "ndk.dir=${ANDROID_SDK_ROOT}/ndk/${NDK_VERSION}"
           } > local.properties
+          cat local.properties
 
       - name: Build debug & release APKs
         run: |
@@ -53,7 +61,6 @@ jobs:
           ./gradlew --no-daemon :DroidFishApp:assembleDebug :DroidFishApp:assembleRelease
 
       - name: Stage APKs
-        id: stage
         run: |
           set -eux
           mkdir -p dist
@@ -63,13 +70,10 @@ jobs:
           REL=$(ls DroidFishApp/build/outputs/apk/release/*.apk | head -1)
           DBG_OUT="ColaChess-${REF}-${SHA}-debug.apk"
           REL_OUT="ColaChess-${REF}-${SHA}-release.apk"
-          # 文件名里的 / 换成 -
           DBG_OUT="${DBG_OUT//\//-}"
           REL_OUT="${REL_OUT//\//-}"
           cp "$DBG" "dist/${DBG_OUT}"
           cp "$REL" "dist/${REL_OUT}"
-          echo "debug_apk=dist/${DBG_OUT}" >> "$GITHUB_OUTPUT"
-          echo "release_apk=dist/${REL_OUT}" >> "$GITHUB_OUTPUT"
           ls -lah dist/
 
       - name: Upload build artifacts
@@ -79,7 +83,6 @@ jobs:
           path: dist/*.apk
           if-no-files-found: error
 
-      # 打 v* tag：正式 Release，挂 APK
       - name: Publish GitHub Release (tag)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
@@ -88,7 +91,6 @@ jobs:
           generate_release_notes: true
           fail_on_unmatched_files: true
 
-      # push 到 colachess：滚动更新预发布 latest，方便每次推送都能下载
       - name: Publish rolling pre-release (colachess)
         if: github.event_name == 'push' && github.ref == 'refs/heads/colachess'
         uses: softprops/action-gh-release@v2
