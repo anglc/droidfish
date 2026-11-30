@@ -31,16 +31,41 @@ import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.util.AttributeSet;
 import android.util.Pair;
+import android.view.View;
 import android.widget.Toast;
 
 /** Chess board widget suitable for play mode. */
 public class ChessBoardPlay extends ChessBoard {
     private PGNOptions pgnOptions = null;
     boolean oneTouchMoves;
+    /** 入门模式：棋盘铺满宽度并顶对齐。 */
+    private boolean colaEnlargeBoard;
 
     public ChessBoardPlay(Context context, AttributeSet attrs) {
         super(context, attrs);
         oneTouchMoves = false;
+    }
+
+    public void setColaEnlargeBoard(boolean enlarge) {
+        if (colaEnlargeBoard == enlarge)
+            return;
+        colaEnlargeBoard = enlarge;
+        requestLayout();
+        invalidate();
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        if (colaEnlargeBoard) {
+            int w = View.MeasureSpec.getSize(widthMeasureSpec);
+            if (w <= 0)
+                w = getResources().getDisplayMetrics().widthPixels;
+            int exact = View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY);
+            super.onMeasure(exact, exact);
+            setMeasuredDimension(w, w);
+            return;
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
     }
 
     public void setPgnOptions(PGNOptions pgnOptions) {
@@ -71,6 +96,8 @@ public class ChessBoardPlay extends ChessBoard {
     protected int getSqSizeH(int height) { return (height) / 8; }
     @Override
     protected int getMaxHeightPercentage() {
+        if (colaEnlargeBoard)
+            return 100;
         if (ColaUi.isTablet(getContext()))
             return 98;
         Configuration config = getResources().getConfiguration();
@@ -81,6 +108,8 @@ public class ChessBoardPlay extends ChessBoard {
 
     @Override
     protected int getMaxWidthPercentage() {
+        if (colaEnlargeBoard)
+            return 100;
         if (ColaUi.isTablet(getContext()))
             return 98;
         Configuration config = getResources().getConfiguration();
@@ -92,7 +121,10 @@ public class ChessBoardPlay extends ChessBoard {
     @Override
     protected void computeOrigin(int width, int height) {
         x0 = (width - sqSize * 8) / 2;
-        Configuration config = getResources().getConfiguration();
+        if (colaEnlargeBoard && !ColaUi.useSideBySideMainLayout(getContext())) {
+            y0 = 0;
+            return;
+        }
         boolean sideBySide = ColaUi.useSideBySideMainLayout(getContext());
         if (sideBySide)
             y0 = Math.max(0, (height - sqSize * 8) / 2);

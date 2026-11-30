@@ -60,8 +60,9 @@ wait_boot() {
 
 find_serial_for_avd() {
   local avd_name="$1"
-  while read -r serial _; do
+  while read -r serial state _; do
     [[ "$serial" == emulator-* ]] || continue
+    [[ "$state" == "device" ]] || continue
     local n
     n="$(adb -s "$serial" emu avd name 2>/dev/null | head -1 | tr -d $'\r')"
     if [[ "$n" == "$avd_name" ]]; then
@@ -88,7 +89,8 @@ wait_emulator_port() {
 start_avd_if_needed() {
   local avd="$1" port="$2" label="$3"
   local serial
-  if serial="$(find_serial_for_avd "$avd" 2>/dev/null || true)"; then
+  serial="$(find_serial_for_avd "$avd" 2>/dev/null || true)"
+  if [[ -n "$serial" ]]; then
     log "$label: 复用已运行 AVD $avd → $serial"
     wait_boot "$serial" "$label"
     echo "$serial"
@@ -96,6 +98,16 @@ start_avd_if_needed() {
   fi
   log "$label: 启动 AVD $avd (端口 $port)..."
   mkdir -p "$ROOT/build"
+  local avd_cfg="$HOME/.android/avd/${avd}.avd/config.ini"
+  if [[ -f "$avd_cfg" ]] && [[ -n "${COLA_EMULATOR_CORES:-}" ]]; then
+    sed -i "s/^hw\.cpu\.ncore=.*/hw.cpu.ncore=${COLA_EMULATOR_CORES}/" "$avd_cfg"
+  fi
+  if [[ "$avd" == *Tablet* ]] && [[ -n "${COLA_TABLET_RAM_MB:-}" ]] && [[ -f "$avd_cfg" ]]; then
+    sed -i "s/^hw\.ramSize *= *.*/hw.ramSize = ${COLA_TABLET_RAM_MB}M/" "$avd_cfg"
+  fi
+  if [[ "$avd" == *TV* ]] && [[ -n "${COLA_TV_RAM_MB:-}" ]] && [[ -f "$avd_cfg" ]]; then
+    sed -i "s/^hw\.ramSize *= *.*/hw.ramSize = ${COLA_TV_RAM_MB}M/" "$avd_cfg"
+  fi
   local emu="$ANDROID_HOME/emulator/emulator"
   [[ -x "$emu" ]] || fail "emulator 不存在: $emu"
   local headless=0
@@ -112,14 +124,16 @@ start_avd_if_needed() {
       gpu="swiftshader_indirect"
     fi
   fi
-  local emu_extra=(-no-boot-anim -gpu "$gpu" -no-snapshot-save -no-metrics)
+  local cores="${COLA_EMULATOR_CORES:-4}"
+  local emu_extra=(-no-boot-anim -gpu "$gpu" -cores "$cores" -no-snapshot-save -no-metrics -crash-report-mode never)
   [[ "${COLA_EMULATOR_NO_AUDIO:-1}" == "1" ]] && emu_extra+=(-no-audio)
   if [[ $headless -eq 1 ]]; then
     export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-offscreen}"
     unset DISPLAY
     emu_extra+=(-no-window)
   fi
-  nohup "$emu" -avd "$avd" -port "$port" "${emu_extra[@]}" \
+  # setsid：避免桌面「Run as a Program」的 systemd scope 结束时杀掉模拟器
+  setsid -f -- "$emu" -avd "$avd" -port "$port" "${emu_extra[@]}" \
     >>"$ROOT/build/cola-emulator-$avd.log" 2>&1 &
   serial="$(wait_emulator_port "$port")" || fail "$label 未出现在 adb"
   wait_boot "$serial" "$label"
@@ -161,17 +175,30 @@ if [[ "$STOP_OLD" == "1" ]]; then
   adb devices | awk '/^emulator-/{print $1}' | while read -r s; do
     adb -s "$s" emu kill 2>/dev/null || true
   done
-  sleep 2
+  pkill -f 'qemu-system.*ColaChess_' 2>/dev/null || true
+  sleep 3
+  adb kill-server 2>/dev/null || true
+  adb start-server 2>/dev/null || true
+  t=0
+  while [[ $t -lt 30 ]] && adb devices | awk 'NR>1 && /^emulator-/{print $1}' | grep -q .; do
+    sleep 1
+    t=$((t + 1))
+  done
 fi
 
-[[ -f "$APK" ]] || fail "请先提供 APK: $APK"
+SKIP_SMOKE="${COLA_SKIP_SMOKE:-0}"
+if [[ "$SKIP_SMOKE" != "1" ]]; then
+  [[ -f "$APK" ]] || fail "请先提供 APK: $APK"
+fi
 
 FAILED=0
 run_one() {
   local key="$1" avd="$2" port="$3" label="$4"
   want_device "$key" || return 0
   if serial="$(start_avd_if_needed "$avd" "$port" "$label")"; then
-    if smoke_test "$serial" "$label" "$key"; then
+    if [[ "$SKIP_SMOKE" == "1" ]]; then
+      log "[$label] AVD 已就绪（跳过安装/冒烟 COLA_SKIP_SMOKE=1）: $serial"
+    elif smoke_test "$serial" "$label" "$key"; then
       log "[$label] 完成，AVD 保持运行: $serial"
     else
       FAILED=1
@@ -183,6 +210,11 @@ run_one() {
 
 run_one phone "$AVD_PHONE" "$PORT_PHONE" "手机"
 run_one tablet "$AVD_TABLET" "$PORT_TABLET" "平板"
+if want_device tv && [[ -n "${COLA_STAGGER_TV_SEC:-}" ]] && [[ "${COLA_STAGGER_TV_SEC}" =~ ^[0-9]+$ ]] \
+    && { [[ "$DEVICES" == "all" ]] || echo ",$DEVICES," | grep -qi ",tablet,"; }; then
+  log "双开减压：${COLA_STAGGER_TV_SEC}s 后再启电视…"
+  sleep "$COLA_STAGGER_TV_SEC"
+fi
 run_one tv "$AVD_TV" "$PORT_TV" "电视"
 
 [[ $FAILED -eq 0 ]] || exit 1

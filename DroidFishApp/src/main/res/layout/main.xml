@@ -21,29 +21,69 @@
             android:layout_width="fill_parent"
             android:layout_height="fill_parent" />
 
+        <!-- 入门模式：底部控制舱吃满棋盘下方；大师模式保持紧凑底栏 -->
         <LinearLayout
-            android:orientation="horizontal"
-            android:layout_width="fill_parent"
+            android:id="@+id/cola_bottom_dock"
+            android:tag="cola_keep"
+            android:orientation="vertical"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginRight="6dp"
-            android:paddingTop="1dp">
+            android:gravity="center_horizontal">
+
+            <TextView
+                android:id="@+id/cola_mode_chip"
+                android:tag="cola_keep"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:paddingLeft="14dp"
+                android:paddingRight="14dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:text="@string/cola_casual_dock_hint"
+                android:textSize="13sp"
+                android:fontFamily="sans-serif-medium"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/status"
-                android:layout_width="0dp"
+                android:tag="cola_keep"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:includeFontPadding="true"
-                android:fontFamily="monospace"
-                android:typeface="monospace"
+                android:fontFamily="sans-serif-medium"
                 android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/cola_dock_sub"
+                android:tag="cola_keep"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center"
+                android:text="@string/cola_casual_dock_sub"
+                android:textColor="#99B7C8D8"
+                android:textSize="13sp"
+                android:visibility="gone" />
+
+            <View
+                android:id="@+id/cola_dock_spacer"
+                android:tag="cola_keep"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="0"
+                android:visibility="gone" />
 
             <LinearLayout
                 android:id="@+id/buttons"
+                android:tag="cola_keep"
                 android:orientation="horizontal"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="4dp">
+                android:layout_gravity="end"
+                android:layout_marginRight="6dp"
+                android:layout_marginBottom="4dp"
+                android:gravity="center_vertical">
 
                 <ImageButton
                     android:id="@+id/custom3Button"

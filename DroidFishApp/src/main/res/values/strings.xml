@@ -12,6 +12,8 @@
     <string name="cola_skill_mode_menu_master">Skill: Master (tap → Beginner)</string>
     <string name="cola_skill_toast_beginner">Beginner mode: CuckooChess, weakest setting</string>
     <string name="cola_skill_toast_master">Master mode: Stockfish, full strength</string>
+    <string name="cola_casual_dock_hint">入门对局 · 点棋盘走子</string>
+    <string name="cola_casual_dock_sub">轻点棋子与目标格即可走棋</string>
     <string name="font_size_default">12</string>
     <string name="thinking_arrows_default">4</string>
     <string name="scroll_sensitivity_default">2</string>

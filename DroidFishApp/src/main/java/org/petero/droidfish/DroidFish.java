@@ -142,6 +142,7 @@ import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.ImageView.ScaleType;
 import android.widget.ListView;
+import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.SeekBar.OnSeekBarChangeListener;
@@ -650,22 +651,25 @@ public class DroidFish extends Activity
         tg.playLater(buttons);
         guides.add(tg);
 
-        tg = TourGuide.init(this);
-        gravity = !wideMainLayout() ? Gravity.TOP : leftHandedView() ? Gravity.RIGHT : Gravity.LEFT;
-        tg.setToolTip(new ToolTip()
-                      .setTitle(getString(R.string.tour_moveList_title))
-                      .setDescription(getString(R.string.tour_moveList_desc))
-                      .setGravity(gravity));
-        tg.playLater(moveListScroll);
-        guides.add(tg);
+        // 入门模式已隐藏着法/分析区，勿再对 GONE 视图做引导（否则会留下大块遮罩空白）
+        if (!isColaBeginnerMode()) {
+            tg = TourGuide.init(this);
+            gravity = !wideMainLayout() ? Gravity.TOP : leftHandedView() ? Gravity.RIGHT : Gravity.LEFT;
+            tg.setToolTip(new ToolTip()
+                          .setTitle(getString(R.string.tour_moveList_title))
+                          .setDescription(getString(R.string.tour_moveList_desc))
+                          .setGravity(gravity));
+            tg.playLater(moveListScroll);
+            guides.add(tg);
 
-        tg = TourGuide.init(this);
-        tg.setToolTip(new ToolTip()
-                      .setTitle(getString(R.string.tour_analysis_title))
-                      .setDescription(getString(R.string.tour_analysis_desc))
-                      .setGravity(Gravity.TOP));
-        tg.playLater(thinkingScroll);
-        guides.add(tg);
+            tg = TourGuide.init(this);
+            tg.setToolTip(new ToolTip()
+                          .setTitle(getString(R.string.tour_analysis_title))
+                          .setDescription(getString(R.string.tour_analysis_desc))
+                          .setGravity(Gravity.TOP));
+            tg.playLater(thinkingScroll);
+            guides.add(tg);
+        }
 
         tg.setOverlay(new Overlay()
                       .setOnClickListener(v -> {
@@ -1230,6 +1234,8 @@ public class DroidFish extends Activity
 
     private void overrideViewAttribs() {
         Util.overrideViewAttribs(findViewById(R.id.main));
+        // 主题刷色后重新套入门控制舱样式（避免背景/字色被 GENERAL_BACKGROUND 覆盖）
+        applyColaCasualUi(isColaBeginnerMode());
     }
 
     /**
@@ -1359,12 +1365,167 @@ public class DroidFish extends Activity
     } else {
       ctrl.setStrength(false, 0);
     }
+    applyColaCasualUi(beginner);
     if (showToast) {
       DroidFishApp.toast(beginner ? R.string.cola_skill_toast_beginner
                                   : R.string.cola_skill_toast_master,
                          Toast.LENGTH_SHORT);
     }
     refreshLeftDrawerItems();
+  }
+
+  /** 入门：全宽顶对齐棋盘 + 底部控制舱；大师：恢复原布局。 */
+  private void applyColaCasualUi(boolean beginner) {
+    View moveScroll = moveListScroll != null ? moveListScroll : findViewById(R.id.scrollView);
+    ChessBoardPlay board = cb != null ? cb : findViewById(R.id.chessboard);
+    View moveParent = moveScroll != null ? (View) moveScroll.getParent() : null;
+    LayoutParams mlp = moveParent != null ? moveParent.getLayoutParams() : null;
+    boolean tabletSide =
+        (mlp instanceof LinearLayout.LayoutParams)
+        && ((((LinearLayout.LayoutParams) mlp).weight > 0f) || mlp.height == 0);
+
+    if (board != null) {
+      board.setColaEnlargeBoard(beginner && !tabletSide);
+      if (board.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+        LinearLayout.LayoutParams bl = (LinearLayout.LayoutParams) board.getLayoutParams();
+        if (beginner && !tabletSide) {
+          bl.width = LayoutParams.MATCH_PARENT;
+          bl.height = LayoutParams.WRAP_CONTENT;
+          bl.weight = 0f;
+        } else if (!tabletSide) {
+          bl.height = LayoutParams.MATCH_PARENT;
+          bl.weight = 0f;
+        }
+        board.setLayoutParams(bl);
+      }
+    }
+
+    LinearLayout dock = findViewById(R.id.cola_bottom_dock);
+    TextView chip = findViewById(R.id.cola_mode_chip);
+    TextView dockSub = findViewById(R.id.cola_dock_sub);
+    LinearLayout buttons = findViewById(R.id.buttons);
+    TextView statusView = status != null ? status : findViewById(R.id.status);
+    if (tabletSide) {
+      if (moveScroll != null)
+        moveScroll.setVisibility(beginner ? View.GONE : View.VISIBLE);
+      if (dock != null)
+        dock.setBackground(null);
+      if (chip != null)
+        chip.setVisibility(View.GONE);
+      if (dockSub != null)
+        dockSub.setVisibility(View.GONE);
+      if (moveParent != null)
+        moveParent.requestLayout();
+      return;
+    }
+
+    if (moveParent != null)
+      moveParent.setVisibility(beginner ? View.GONE : View.VISIBLE);
+    if (moveScroll != null)
+      moveScroll.setVisibility(View.VISIBLE);
+
+    if (dock != null && dock.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+      LinearLayout.LayoutParams dp = (LinearLayout.LayoutParams) dock.getLayoutParams();
+      float density = getResources().getDisplayMetrics().density;
+      View spacer = findViewById(R.id.cola_dock_spacer);
+      if (beginner) {
+        dp.height = 0;
+        dp.weight = 1f;
+        dock.setGravity(Gravity.CENTER_HORIZONTAL);
+        int padH = Math.round(20 * density);
+        int padTop = Math.round(22 * density);
+        int padBot = Math.round(18 * density);
+        dock.setPadding(padH, padTop, padH, padBot);
+        dock.setBackgroundResource(R.drawable.cola_bottom_dock_bg);
+        if (statusView != null) {
+          statusView.setGravity(Gravity.CENTER);
+          statusView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 24);
+          statusView.setTextColor(0xFFF5F7FA);
+          LinearLayout.LayoutParams sp = statusView.getLayoutParams() instanceof LinearLayout.LayoutParams
+              ? (LinearLayout.LayoutParams) statusView.getLayoutParams()
+              : new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+          sp.width = LayoutParams.MATCH_PARENT;
+          sp.topMargin = Math.round(6 * density);
+          statusView.setLayoutParams(sp);
+        }
+        if (chip != null) {
+          chip.setVisibility(View.VISIBLE);
+          chip.setBackgroundResource(R.drawable.cola_mode_chip_bg);
+          chip.setTextColor(0xFFE6FFFA);
+        }
+        if (dockSub != null) {
+          dockSub.setVisibility(View.VISIBLE);
+          dockSub.setTextColor(0x99B7C8D8);
+        }
+        if (spacer != null) {
+          spacer.setVisibility(View.VISIBLE);
+          LinearLayout.LayoutParams ssp = spacer.getLayoutParams() instanceof LinearLayout.LayoutParams
+              ? (LinearLayout.LayoutParams) spacer.getLayoutParams()
+              : new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0);
+          ssp.width = LayoutParams.MATCH_PARENT;
+          ssp.height = 0;
+          ssp.weight = 1f;
+          spacer.setLayoutParams(ssp);
+        }
+        if (buttons != null) {
+          LinearLayout.LayoutParams bp = (LinearLayout.LayoutParams) buttons.getLayoutParams();
+          bp.width = LayoutParams.MATCH_PARENT;
+          bp.gravity = Gravity.CENTER_HORIZONTAL;
+          bp.topMargin = 0;
+          bp.rightMargin = 0;
+          bp.bottomMargin = 0;
+          buttons.setLayoutParams(bp);
+          buttons.setGravity(Gravity.CENTER);
+          buttons.setBackgroundResource(R.drawable.cola_toolbar_bg);
+          int bPad = Math.round(12 * density);
+          buttons.setPadding(bPad, Math.round(10 * density), bPad, Math.round(10 * density));
+        }
+      } else {
+        dp.height = LayoutParams.WRAP_CONTENT;
+        dp.weight = 0f;
+        dock.setGravity(Gravity.TOP | Gravity.START);
+        dock.setPadding(0, 0, 0, 0);
+        dock.setBackground(null);
+        if (statusView != null) {
+          statusView.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+          statusView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
+          LinearLayout.LayoutParams sp = statusView.getLayoutParams() instanceof LinearLayout.LayoutParams
+              ? (LinearLayout.LayoutParams) statusView.getLayoutParams()
+              : new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+          sp.width = LayoutParams.MATCH_PARENT;
+          sp.topMargin = 0;
+          statusView.setLayoutParams(sp);
+        }
+        if (chip != null)
+          chip.setVisibility(View.GONE);
+        if (dockSub != null)
+          dockSub.setVisibility(View.GONE);
+        if (spacer != null) {
+          spacer.setVisibility(View.GONE);
+          LinearLayout.LayoutParams ssp = spacer.getLayoutParams() instanceof LinearLayout.LayoutParams
+              ? (LinearLayout.LayoutParams) spacer.getLayoutParams()
+              : new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0);
+          ssp.height = 0;
+          ssp.weight = 0f;
+          spacer.setLayoutParams(ssp);
+        }
+        if (buttons != null) {
+          LinearLayout.LayoutParams bp = (LinearLayout.LayoutParams) buttons.getLayoutParams();
+          bp.width = LayoutParams.WRAP_CONTENT;
+          bp.gravity = Gravity.END;
+          bp.topMargin = 0;
+          bp.rightMargin = Math.round(6 * density);
+          bp.bottomMargin = Math.round(4 * density);
+          buttons.setLayoutParams(bp);
+          buttons.setBackground(null);
+          buttons.setPadding(0, 0, 0, 0);
+        }
+      }
+      dock.setLayoutParams(dp);
+      dock.requestLayout();
+    }
+    if (board != null)
+      board.requestLayout();
   }
 
   private DrawerItem[] leftItems;

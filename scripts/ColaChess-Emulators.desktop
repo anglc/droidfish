@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=ColaChess Emulators
+Name[zh_CN]=启动平板和电视模拟器
+Comment=Start ColaChess Tablet + TV emulators on this desktop
+Exec=bash /home/zts014/cola-chess/scripts/cola-zts014-emulators.sh
+Path=/home/zts014
+Icon=utilities-terminal
+Terminal=true
+StartupNotify=false
+Categories=Development;

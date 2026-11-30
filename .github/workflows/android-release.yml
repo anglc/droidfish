@@ -1,0 +1,104 @@
+name: Android Build & Release
+
+on:
+  push:
+    branches: [colachess, master]
+    tags: ['v*']
+  pull_request:
+    branches: [colachess, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages & NDK
+        run: |
+          set -eux
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install \
+            "platforms;android-28" \
+            "build-tools;30.0.3" \
+            "ndk;21.4.7075529" \
+            "cmake;3.18.1"
+
+      - name: Write local.properties
+        run: |
+          {
+            echo "sdk.dir=${ANDROID_SDK_ROOT}"
+            echo "ndk.dir=${ANDROID_SDK_ROOT}/ndk/21.4.7075529"
+          } > local.properties
+
+      - name: Build debug & release APKs
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :DroidFishApp:assembleDebug :DroidFishApp:assembleRelease
+
+      - name: Stage APKs
+        id: stage
+        run: |
+          set -eux
+          mkdir -p dist
+          REF="${GITHUB_REF_NAME}"
+          SHA="${GITHUB_SHA::7}"
+          DBG=$(ls DroidFishApp/build/outputs/apk/debug/*.apk | head -1)
+          REL=$(ls DroidFishApp/build/outputs/apk/release/*.apk | head -1)
+          DBG_OUT="ColaChess-${REF}-${SHA}-debug.apk"
+          REL_OUT="ColaChess-${REF}-${SHA}-release.apk"
+          # 文件名里的 / 换成 -
+          DBG_OUT="${DBG_OUT//\//-}"
+          REL_OUT="${REL_OUT//\//-}"
+          cp "$DBG" "dist/${DBG_OUT}"
+          cp "$REL" "dist/${REL_OUT}"
+          echo "debug_apk=dist/${DBG_OUT}" >> "$GITHUB_OUTPUT"
+          echo "release_apk=dist/${REL_OUT}" >> "$GITHUB_OUTPUT"
+          ls -lah dist/
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ColaChess-APKs
+          path: dist/*.apk
+          if-no-files-found: error
+
+      # 打 v* tag：正式 Release，挂 APK
+      - name: Publish GitHub Release (tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.apk
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+
+      # push 到 colachess：滚动更新预发布 latest，方便每次推送都能下载
+      - name: Publish rolling pre-release (colachess)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/colachess'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: ColaChess latest (colachess)
+          prerelease: true
+          body: |
+            自动构建自分支 `colachess`（`${{ github.sha }}`）。
+            每次向该分支 push 都会覆盖此预发布里的 APK。
+            正式版本请打 `v*` tag（例如 `v1.90.1`）。
+          files: dist/*.apk
+          fail_on_unmatched_files: true

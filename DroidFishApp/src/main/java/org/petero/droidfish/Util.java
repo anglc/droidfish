@@ -101,7 +101,8 @@ public final class Util {
         final boolean excludedItems = v instanceof Button ||
                                       ((v instanceof EditText) && !(v instanceof MoveListView)) ||
                                       v instanceof ImageButton ||
-                                      "title".equals(tag);
+                                      "title".equals(tag) ||
+                                      "cola_keep".equals(tag);
         if (!excludedItems) {
             int c = bg;
             if ("thinking".equals(tag)) {
